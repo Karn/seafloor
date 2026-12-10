@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f7f4">
+  <title>Seafloor · C4 Playground</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="identity">
+      <a class="brand" href="./" aria-label="C4 Playground home">□■</a>
+      <h1 id="workspace-name"></h1>
+    </div>
+    <div class="view-actions">
+      <nav aria-label="Diagram breadcrumbs"><ol id="breadcrumbs"></ol></nav>
+      <button id="search" class="icon-button" type="button" aria-label="Find a node" title="Find a node (/)" aria-keyshortcuts="/ Control+K Meta+K"><span class="magnify" aria-hidden="true"></span></button>
+    </div>
+    <div class="header-actions">
+      <button id="open-source" type="button" title="Edit workspace DSL">Source</button>
+      <button id="export" class="filled" type="button" aria-label="Export SVG" title="Export diagram as SVG">SVG <span aria-hidden="true">↗</span></button>
+    </div>
+  </header>
+
+  <main class="workspace" id="workspace">
+    <section class="diagram" aria-label="Architecture diagram">
+      <div id="viewport" class="viewport" tabindex="0" aria-label="Pan with arrow keys. Zoom with plus and minus. Press Tab to move between nodes.">
+        <svg id="graph" xmlns="http://www.w3.org/2000/svg" aria-label="Diagram nodes and relationships"></svg>
+        <div id="canvas-status">
+          <p id="canvas-message" role="status">Laying out diagram…</p>
+          <button id="edit-empty-source" type="button" hidden>Edit source</button>
+        </div>
+      </div>
+      <footer class="diagram-footer">
+        <button id="open-related-view" type="button" hidden></button>
+      </footer>
+      <div class="diagram-controls" role="group" aria-label="Diagram controls">
+        <button id="zoom-in" type="button" aria-label="Zoom in" disabled>+</button>
+        <output id="zoom-level" aria-label="Zoom level">—</output>
+        <button id="zoom-out" type="button" aria-label="Zoom out" disabled>−</button>
+        <button id="fit" type="button" aria-label="Fit diagram" title="Fit diagram (0)" disabled><img src="vendor/fluent/full-screen-maximize-20-regular.svg" width="20" height="20" alt=""></button>
+        <label class="flow-control" for="direction">
+          <img id="direction-icon" src="vendor/fluent/arrow-right-20-regular.svg" width="20" height="20" alt="">
+          <select id="direction" aria-label="Flow direction" disabled>
+            <option value="RIGHT">Left to right</option>
+            <option value="DOWN">Top to bottom</option>
+            <option value="LEFT">Right to left</option>
+            <option value="UP">Bottom to top</option>
+          </select>
+        </label>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="source-dialog" aria-labelledby="source-heading" class="source-dialog">
+    <form id="source-form">
+      <header class="dialog-header"><h2 id="source-heading">Source</h2><span id="source-draft" role="status" hidden>Unapplied</span><button type="button" data-close="source-dialog" aria-label="Close source editor">×</button></header>
+      <label for="source" class="sr-only">Structurizr DSL</label>
+      <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <p id="source-error" role="alert"></p>
+      <footer class="dialog-footer">
+        <button id="load-file" type="button">Open DSL…</button>
+        <input id="file" type="file" accept=".dsl,.txt,text/plain" hidden>
+        <button id="download-source" type="button">Save DSL</button>
+        <button class="filled" type="submit">Apply source</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="view-dialog" class="index-dialog" aria-labelledby="view-heading">
+    <header class="dialog-header"><h2 id="view-heading">Views</h2><button type="button" data-close="view-dialog" aria-label="Close views">×</button></header>
+    <ul id="view-index"></ul>
+  </dialog>
+
+  <dialog id="search-dialog" aria-label="Find a node" class="search-dialog">
+    <label for="query" class="sr-only">Search nodes</label>
+    <div class="search-header">
+      <input id="query" type="search" placeholder="Find a node…">
+      <button type="button" data-close="search-dialog" aria-label="Close search">×</button>
+    </div>
+    <ul id="results"></ul>
+  </dialog>
+</body>
+</html>
