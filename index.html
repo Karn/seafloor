@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f7f7f4">
+  <meta name="theme-color" content="#f6f7f8">
   <title>Seafloor · C4 Playground</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" type="image/svg+xml" href="seafloor-logo.svg">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.mjs"></script>
 </head>
 <body>
   <header class="topbar">
     <div class="identity">
-      <a class="brand" href="./" aria-label="C4 Playground home">□■</a>
+      <a class="brand" href="./" aria-label="Seafloor home"><img src="seafloor-logo.svg" width="24" height="24" alt=""></a>
       <h1 id="workspace-name"></h1>
     </div>
     <div class="view-actions">
@@ -62,12 +62,16 @@
       <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
       <p id="source-error" role="alert"></p>
       <footer class="dialog-footer">
-        <button id="load-file" type="button">Open DSL…</button>
+        <div class="source-import">
+          <button id="load-file" type="button">Open DSL…</button>
+          <span>or drop a file</span>
+        </div>
         <input id="file" type="file" accept=".dsl,.txt,text/plain" hidden>
         <button id="download-source" type="button">Save DSL</button>
         <button class="filled" type="submit">Apply source</button>
       </footer>
     </form>
+    <div class="file-drop-hint" aria-hidden="true"><span>Drop DSL file</span></div>
   </dialog>
 
   <dialog id="view-dialog" class="index-dialog" aria-labelledby="view-heading">

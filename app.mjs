@@ -19,13 +19,24 @@ const zoomOut = $('zoom-out');
 const zoomLevel = $('zoom-level');
 const fitButton = $('fit');
 const maximumScale = 3;
+const theme = getComputedStyle(document.documentElement);
+const graphColors = {
+  canvas: theme.getPropertyValue('--canvas').trim(),
+  ink: theme.getPropertyValue('--ink').trim(),
+  muted: theme.getPropertyValue('--muted').trim(),
+  accent: theme.getPropertyValue('--accent').trim(),
+  accentSurface: theme.getPropertyValue('--accent-surface').trim(),
+  edge: '#727882',
+  boundary: '#81868e',
+};
+const neutralNode = ['#fcfcfd', '#bfc3ca', '#535862'];
 const palette = {
-  person: ['#f3e8d6', '#c9ae88', '#74502c'],
-  softwareSystem: ['#edf0e8', '#b6c1ac', '#485846'],
-  container: ['#fffdf8', '#c5c1b4', '#625d50'],
-  component: ['#f0edf5', '#c6bcd5', '#5c4c70'],
-  database: ['#edf0f3', '#b6c0ce', '#46586b'],
-  element: ['#fffdf8', '#c5c1b4', '#625d50'],
+  person: ['#eaedf8', '#adbadd', '#495c88'],
+  softwareSystem: ['#e8f1f0', '#aec5c7', '#3d5b63'],
+  container: neutralNode,
+  component: ['#efeaf7', '#c6b9da', '#5a4b75'],
+  database: ['#e5edf5', '#acbfd1', '#3b556e'],
+  element: neutralNode,
 };
 const directions = { RIGHT: 0, DOWN: 90, LEFT: 180, UP: 270 };
 
@@ -119,20 +130,20 @@ const graphStyle = `
   text { font-family: ${graphFont}; user-select: none }
   .node { cursor: pointer; outline: none }
   .node text { pointer-events: none }
-  .node:focus-visible .card, .node:hover .card { stroke: #8b6726; stroke-width: 2 }
-  .node[aria-pressed="true"] .card { stroke: #aa751a; stroke-width: 2; fill: #fff1cd }
-  .drill-mark { fill: none; stroke: #625d50; stroke-width: 1.2; pointer-events: none }
-  .scope-outline { fill: none; stroke: #9b9687; stroke-width: 1; stroke-dasharray: 3 3 }
-  .scope-label { fill: #565349; font-size: 11px; font-weight: 600; letter-spacing: .075em }
-  .relationship path { stroke: #827e72; stroke-width: 1.3; fill: none; marker-end: url(#arrow) }
-  .relationship .label-bg { fill: #f2f1ed }
-  .relationship text { fill: #565349 }
-  .relationship.related path { stroke: #9b6713; stroke-width: 1.9; marker-end: url(#active-arrow) }
-  .relationship.related text { fill: #66400a }
+  .node:focus-visible .card, .node:hover .card { stroke: ${graphColors.accent}; stroke-width: 2 }
+  .node[aria-pressed="true"] .card { stroke: ${graphColors.accent}; stroke-width: 2; fill: ${graphColors.accentSurface} }
+  .drill-mark { fill: none; stroke: ${graphColors.muted}; stroke-width: 1.2; pointer-events: none }
+  .scope-outline { fill: none; stroke: ${graphColors.boundary}; stroke-width: 1; stroke-dasharray: 3 3 }
+  .scope-label { fill: ${graphColors.muted}; font-size: 11px; font-weight: 600; letter-spacing: .075em }
+  .relationship path { stroke: ${graphColors.edge}; stroke-width: 1.3; fill: none; marker-end: url(#arrow) }
+  .relationship .label-bg { fill: ${graphColors.canvas} }
+  .relationship text { fill: ${graphColors.muted} }
+  .relationship.related path { stroke: ${graphColors.accent}; stroke-width: 1.9; marker-end: url(#active-arrow) }
+  .relationship.related text { fill: ${graphColors.accent} }
 `;
 
 const definitions = graphic('defs');
-for (const [id, fill] of [['arrow', '#827e72'], ['active-arrow', '#9b6713']]) {
+for (const [id, fill] of [['arrow', graphColors.edge], ['active-arrow', graphColors.accent]]) {
   const marker = graphic('marker', { id, viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, orient: 'auto', markerUnits: 'userSpaceOnUse' });
   marker.append(graphic('path', { d: 'M 0 0 L 8 4 L 0 8 Z', fill }));
   definitions.append(marker);
@@ -156,9 +167,9 @@ function nodeGraphic(node, { x, y, width, height, lines }) {
     graphic('title', {}, [node.name, node.type, meta, node.description].filter(Boolean).join(' · ')),
     graphic('rect', { class: 'card', width, height, rx: 5, fill, stroke: border }),
     graphic('path', { d: glyph, transform: `translate(7 ${height / 2 - 14}) scale(.77)`, fill: 'none', stroke: ink, 'stroke-width': 1.5, 'stroke-linejoin': 'round', 'aria-hidden': 'true' }),
-    graphicText(lines, { x: 28, y: labelTop, fill: '#26251e', 'font-size': 14, 'font-weight': 600 }, 16),
+    graphicText(lines, { x: 28, y: labelTop, fill: graphColors.ink, 'font-size': 14, 'font-weight': 600 }, 16),
   );
-  if (meta) group.append(graphic('text', { x: 28, y: labelTop + lines.length * 16, fill: '#605d52', 'font-size': 12 }, fitText(meta, width - 36, 12)));
+  if (meta) group.append(graphic('text', { x: 28, y: labelTop + lines.length * 16, fill: graphColors.muted, 'font-size': 12 }, fitText(meta, width - 36, 12)));
   if (drill) group.append(graphic('path', { class: 'drill-mark', d: 'M0 0h8v6H0z M2.5 8.5h8v-6',
     transform: `translate(${width - 19} 8)`, 'aria-hidden': 'true' }));
   return group;
@@ -198,7 +209,7 @@ function scopeGraphic() {
   const labelWidth = textWidth(name, 11, 600) + name.length * .825 + 8;
   group.append(
     graphic('rect', { class: 'scope-outline', x: left, y: top, width: right - left, height: bottom - top, rx: 3 }),
-    graphic('rect', { x: left + 7, y: top - 7, width: Math.min(labelWidth, right - left - 14), height: 14, fill: '#f2f1ed' }),
+    graphic('rect', { x: left + 7, y: top - 7, width: Math.min(labelWidth, right - left - 14), height: 14, fill: graphColors.canvas }),
     graphic('text', { class: 'scope-label', x: left + 11, y: top + 4 }, name),
   );
   return group;
@@ -264,26 +275,56 @@ function setCamera(x, y, scale) {
   paintCamera();
 }
 
-function controlsCorner() {
-  return { x: diagramControls.offsetLeft - viewport.offsetLeft, y: diagramControls.offsetTop - viewport.offsetTop };
+function canvasOverlays() {
+  const viewportBounds = viewport.getBoundingClientRect();
+  const controls = openRelated.hidden ? [diagramControls] : [diagramControls, openRelated];
+  return controls.map(control => {
+    const { left, right, top, bottom } = control.getBoundingClientRect();
+    return {
+      left: left - viewportBounds.left,
+      right: right - viewportBounds.left,
+      top: top - viewportBounds.top,
+      bottom: bottom - viewportBounds.top,
+    };
+  });
+}
+
+function overlaps(a, b) {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 }
 
 function calculateOverview() {
-  let { width, height } = size;
-  const fitScale = (w, h) => Math.min(1.25, Math.max(Number.EPSILON, Math.min((w - 22) / layout.width, (h - 20) / layout.height)));
-  let scale = fitScale(width, height);
-  const controls = controlsCorner();
-  const right = (width + layout.width * scale) / 2;
-  const bottom = (height + layout.height * scale) / 2;
-  if (right > controls.x && bottom > controls.y) {
-    // A fit can use the full width above the toolbar or the full height to its left.
-    const leftScale = fitScale(controls.x, height);
-    const aboveScale = fitScale(width, controls.y);
-    if (leftScale >= aboveScale) width = controls.x;
-    else height = controls.y;
-    scale = Math.max(leftScale, aboveScale);
+  const { width, height } = size;
+  const overlays = canvasOverlays();
+  function fit(left, right, bottom) {
+    const availableWidth = right - left;
+    const scale = Math.min(1.25, Math.max(Number.EPSILON, Math.min((availableWidth - 22) / layout.width, (bottom - 20) / layout.height)));
+    return { x: left + (availableWidth - layout.width * scale) / 2, y: (bottom - layout.height * scale) / 2, scale };
   }
-  return { x: (width - layout.width * scale) / 2, y: (height - layout.height * scale) / 2, scale };
+  function fits({ x, y, scale }) {
+    const bounds = { left: x, top: y, right: x + layout.width * scale, bottom: y + layout.height * scale };
+    return !overlays.some(overlay => overlaps(bounds, overlay));
+  }
+  const full = fit(0, width, height);
+  if (fits(full)) return full;
+
+  // Try the open areas beside and above the floating controls without cropping the viewport.
+  const [toolbar, drillAction] = overlays;
+  const leftEdges = drillAction ? [0, drillAction.right] : [0];
+  const rightEdges = [width, toolbar.left];
+  const bottomEdges = [height, ...overlays.map(overlay => overlay.top)];
+  let best;
+  for (const left of leftEdges) {
+    for (const right of rightEdges) {
+      if (right <= left) continue;
+      for (const bottom of bottomEdges) {
+        if (bottom <= 0) continue;
+        const candidate = fit(left, right, bottom);
+        if ((!best || candidate.scale > best.scale) && fits(candidate)) best = candidate;
+      }
+    }
+  }
+  return best ?? full;
 }
 
 function fitDiagram() {
@@ -325,8 +366,13 @@ function updateSelection(previous) {
   highlighted = (adjacency.get(selected) ?? []).map(edge => edgeElements.get(edge.id)).filter(Boolean);
   for (const element of highlighted) element.classList.add('related');
   const drill = positions.has(selected) ? drillViews.get(selected) : null;
+  const wasHidden = openRelated.hidden;
   openRelated.hidden = !drill;
   if (drill) openRelated.textContent = drill.kind === 'container' ? 'Open containers ↳' : 'Open components ↳';
+  if (overview && wasHidden !== openRelated.hidden) {
+    overview = calculateOverview();
+    if (isFitted) fitDiagram();
+  }
 }
 
 function selectNode(id) {
@@ -454,6 +500,7 @@ async function render() {
   }
   svg.setAttribute('aria-label', `${view.title}, ${graph.nodes.length} nodes, ${graph.edges.length} relationships`);
   layout = null;
+  overview = null;
   stage = null;
   positions.clear();
   nodeElements.clear();
@@ -559,11 +606,11 @@ viewport.addEventListener('focusin', event => {
   const node = positions.get(id);
   if (!node) return;
   const { x, y, scale } = camera;
-  const right = x + (node.x + node.width) * scale;
-  const bottom = y + (node.y + node.height) * scale;
-  const controls = controlsCorner();
-  if (x + node.x * scale < 0 || right > size.width || y + node.y * scale < 0 || bottom > size.height
-    || (right > controls.x && bottom > controls.y)) centerOn(id);
+  const left = x + node.x * scale;
+  const top = y + node.y * scale;
+  const bounds = { left, top, right: left + node.width * scale, bottom: top + node.height * scale };
+  if (left < 0 || bounds.right > size.width || top < 0 || bounds.bottom > size.height
+    || canvasOverlays().some(overlay => overlaps(bounds, overlay))) centerOn(id);
 });
 viewport.addEventListener('keydown', event => {
   const id = event.target.closest('.node')?.dataset.id;
@@ -603,7 +650,7 @@ $('export').addEventListener('click', () => {
     for (const attr of ['tabindex', 'role', 'aria-pressed', 'aria-description']) node.removeAttribute(attr);
   }
   exportSvg.lastElementChild.removeAttribute('transform');
-  exportSvg.lastElementChild.before(graphic('rect', { width: '100%', height: '100%', fill: '#f2f1ed' }));
+  exportSvg.lastElementChild.before(graphic('rect', { width: '100%', height: '100%', fill: graphColors.canvas }));
   exportSvg.prepend(graphic('title', {}, `${model.name} — ${view.title}`));
   download(`${view.key.replace(/[^a-z0-9_-]/gi, '-')}.svg`, new XMLSerializer().serializeToString(exportSvg), 'image/svg+xml');
 });
@@ -612,18 +659,25 @@ function updateDraftStatus() {
   $('source-draft').hidden = source.value === dsl;
 }
 
+let sourceLoadRevision = 0;
+
 function onDraftChange() {
+  sourceLoadRevision++;
   $('source-error').textContent = '';
   updateDraftStatus();
 }
 
 source.value = typeof saved?.draft === 'string' ? saved.draft : dsl;
 source.addEventListener('input', onDraftChange);
-sourceDialog.addEventListener('close', save);
+sourceDialog.addEventListener('close', () => {
+  if (!sourceDialog.open) sourceLoadRevision++;
+  clearFileDrag();
+  save();
+});
 window.addEventListener('pagehide', () => { if (sourceDialog.open) save(); });
 function openSource() {
   updateDraftStatus();
-  sourceDialog.showModal();
+  if (!sourceDialog.open) sourceDialog.showModal();
   source.focus();
 }
 $('open-source').addEventListener('click', openSource);
@@ -643,19 +697,68 @@ $('source-form').addEventListener('submit', event => {
   sourceDialog.close();
   changeView(next, { push: false });
 });
-$('load-file').addEventListener('click', () => $('file').click());
-$('file').addEventListener('change', async event => {
-  const [file] = event.target.files;
-  if (!file) return;
+async function loadSourceFile(files) {
+  const revision = ++sourceLoadRevision;
+  const error = $('source-error');
+  const [file] = files;
+  if (files.length !== 1 || !file || (!/\.(dsl|txt)$/i.test(file.name) && file.type !== 'text/plain')) {
+    error.textContent = 'Choose one .dsl or text file.';
+    return;
+  }
+  error.textContent = '';
   try {
-    source.value = await file.text();
+    const contents = await file.text();
+    if (revision !== sourceLoadRevision || !sourceDialog.open) return;
+    source.value = contents;
     onDraftChange();
     source.focus();
   } catch {
-    $('source-error').textContent = 'Could not read this file.';
-  } finally {
-    event.target.value = '';
+    if (revision === sourceLoadRevision && sourceDialog.open) error.textContent = 'Could not read this file.';
   }
+}
+
+const filePicker = $('file');
+$('load-file').addEventListener('click', () => filePicker.click());
+filePicker.addEventListener('change', () => {
+  if (filePicker.files.length) loadSourceFile(filePicker.files);
+  filePicker.value = '';
+});
+
+function isFileDrag(event) {
+  return event.dataTransfer?.types.includes('Files');
+}
+
+function clearFileDrag() {
+  sourceDialog.classList.remove('file-drag');
+}
+
+for (const name of ['dragenter', 'dragover']) {
+  sourceDialog.addEventListener(name, event => {
+    if (!isFileDrag(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    sourceDialog.classList.add('file-drag');
+  });
+}
+sourceDialog.addEventListener('dragleave', event => {
+  if (!(event.relatedTarget instanceof Node) || !sourceDialog.contains(event.relatedTarget)) clearFileDrag();
+});
+sourceDialog.addEventListener('drop', event => {
+  if (!isFileDrag(event)) return;
+  event.preventDefault();
+  loadSourceFile(event.dataTransfer.files);
+});
+document.addEventListener('dragover', event => {
+  if (!event.defaultPrevented && isFileDrag(event)) {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'none';
+  }
+});
+document.addEventListener('dragend', clearFileDrag);
+document.addEventListener('drop', event => {
+  if (!isFileDrag(event)) return;
+  event.preventDefault();
+  clearFileDrag();
 });
 $('download-source').addEventListener('click', () => download('workspace.dsl', source.value, 'text/plain'));
 for (const button of document.querySelectorAll('[data-close]')) {
