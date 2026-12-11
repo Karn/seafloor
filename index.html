@@ -20,6 +20,7 @@
       <button id="search" class="icon-button" type="button" aria-label="Find a node" title="Find a node (/)" aria-keyshortcuts="/ Control+K Meta+K"><span class="magnify" aria-hidden="true"></span></button>
     </div>
     <div class="header-actions">
+      <button id="open-diff" type="button" aria-haspopup="dialog">Compare</button>
       <button id="open-source" type="button" title="Edit workspace DSL">Source</button>
       <button id="export" class="filled" type="button" aria-label="Export SVG" title="Export diagram as SVG">SVG <span aria-hidden="true">↗</span></button>
     </div>
@@ -27,6 +28,11 @@
 
   <main class="workspace" id="workspace">
     <section class="diagram" aria-label="Architecture diagram">
+      <div id="diff-bar" class="diff-bar" role="group" aria-label="Diagram comparison" hidden>
+        <div id="diff-counts" role="status"></div>
+        <label><input id="changes-only" type="checkbox"> Changes only</label>
+        <button id="exit-diff" type="button" aria-label="Exit comparison" title="Exit comparison">×</button>
+      </div>
       <div id="viewport" class="viewport" tabindex="0" aria-label="Pan with arrow keys. Zoom with plus and minus. Press Tab to move between nodes.">
         <svg id="graph" xmlns="http://www.w3.org/2000/svg" aria-label="Diagram nodes and relationships"></svg>
         <div id="canvas-status">
@@ -59,8 +65,8 @@
     <form id="source-form">
       <header class="dialog-header"><h2 id="source-heading">Source</h2><span id="source-draft" role="status" hidden>Unapplied</span><button type="button" data-close="source-dialog" aria-label="Close source editor">×</button></header>
       <label for="source" class="sr-only">Structurizr DSL</label>
-      <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
-      <p id="source-error" role="alert"></p>
+      <textarea id="source" class="dsl-input" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <p id="source-error" class="dsl-error" role="alert"></p>
       <footer class="dialog-footer">
         <div class="source-import">
           <button id="load-file" type="button">Open DSL…</button>
@@ -72,6 +78,24 @@
       </footer>
     </form>
     <div class="file-drop-hint" aria-hidden="true"><span>Drop DSL file</span></div>
+  </dialog>
+
+  <dialog id="diff-dialog" aria-labelledby="diff-heading" class="source-dialog">
+    <form id="diff-form">
+      <header class="dialog-header"><h2 id="diff-heading">Compare with baseline</h2><button type="button" data-close="diff-dialog" aria-label="Close baseline editor">×</button></header>
+      <label for="baseline" class="sr-only">Baseline Structurizr DSL</label>
+      <textarea id="baseline" class="dsl-input" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Paste the earlier version of the workspace DSL…"></textarea>
+      <p id="diff-error" class="dsl-error" role="alert"></p>
+      <footer class="dialog-footer">
+        <div class="source-import">
+          <button id="load-baseline" type="button">Open DSL…</button>
+          <span>or drop a file</span>
+        </div>
+        <input id="baseline-file" type="file" accept=".dsl,.txt,text/plain" hidden>
+        <button class="filled" type="submit">Show diff</button>
+      </footer>
+    </form>
+    <div class="file-drop-hint" aria-hidden="true"><span>Drop baseline DSL</span></div>
   </dialog>
 
   <dialog id="view-dialog" class="index-dialog" aria-labelledby="view-heading">

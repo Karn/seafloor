@@ -2,6 +2,7 @@ import { example } from './example.mjs';
 import { createGraph, hasTag, parseDsl } from './model.mjs';
 import { layoutGraph } from './layout.mjs';
 import { fitText, graphFont, textWidth } from './labels.mjs';
+import { changeMarks, compareViews } from './diff.mjs';
 
 const $ = id => document.getElementById(id);
 const viewport = $('viewport');
@@ -9,6 +10,9 @@ const svg = $('graph');
 const diagramControls = document.querySelector('.diagram-controls');
 const source = $('source');
 const sourceDialog = $('source-dialog');
+const diffDialog = $('diff-dialog');
+const baselineInput = $('baseline');
+const changesOnly = $('changes-only');
 const searchDialog = $('search-dialog');
 const viewDialog = $('view-dialog');
 const flowSelect = $('direction');
@@ -29,6 +33,12 @@ const graphColors = {
   edge: '#727882',
   boundary: '#81868e',
 };
+const changeColors = Object.fromEntries(Object.keys(changeMarks).map(change => [
+  change, {
+    ink: theme.getPropertyValue(`--${change}`).trim(),
+    fill: theme.getPropertyValue(`--${change}-surface`).trim(),
+  },
+]));
 const neutralNode = ['#fcfcfd', '#bfc3ca', '#535862'];
 const palette = {
   person: ['#eaedf8', '#adbadd', '#495c88'],
@@ -45,13 +55,24 @@ let saved;
 try { saved = JSON.parse(localStorage.getItem(storageKey)); } catch {}
 let dsl = typeof saved?.dsl === 'string' ? saved.dsl : example;
 let model;
+let baseline;
 try { model = parseDsl(dsl); } catch {
   dsl = example;
   model = parseDsl(example);
 }
 function viewAtLocation() {
   const key = new URLSearchParams(location.search).get('view');
-  return model.views.find(item => item.key === key);
+  return availableViews().find(item => item.key === key);
+}
+
+function availableViews() {
+  if (!baseline) return model.views;
+  const keys = new Set(model.views.map(item => item.key));
+  return [...model.views, ...baseline.views.filter(item => !keys.has(item.key))];
+}
+
+function modelForView(item) {
+  return model.views.includes(item) ? model : baseline;
 }
 
 function storedDirection(item, state) {
@@ -86,7 +107,9 @@ let suppressClick = false;
 
 function save() {
   const draft = source.value === dsl ? undefined : source.value;
-  try { localStorage.setItem(storageKey, JSON.stringify({ dsl, draft, view: view.key, direction })); } catch {}
+  const current = model.views.find(item => item.key === view.key) ?? model.views[0];
+  const flow = current === view ? direction : defaultDirection(current);
+  try { localStorage.setItem(storageKey, JSON.stringify({ dsl, draft, view: current.key, direction: flow })); } catch {}
 }
 
 function recordView(push = false) {
@@ -140,31 +163,52 @@ const graphStyle = `
   .relationship text { fill: ${graphColors.muted} }
   .relationship.related path { stroke: ${graphColors.accent}; stroke-width: 1.9; marker-end: url(#active-arrow) }
   .relationship.related text { fill: ${graphColors.accent} }
+  .change-mark { font-size: 13px; font-weight: 700; text-anchor: end }
+  .node.diff-removed .card, .relationship.diff-removed path { stroke-dasharray: 4 3 }
+  ${Object.entries(changeColors).map(([change, { ink, fill }]) => `
+    .node.diff-${change} .card { stroke: ${ink}; fill: ${fill} }
+    .node.diff-${change}:focus-visible .card, .node.diff-${change}:hover .card,
+    .node.diff-${change}[aria-pressed="true"] .card { stroke: ${graphColors.accent} }
+    .relationship.diff-${change} path { stroke: ${ink}; marker-end: url(#${change}-arrow) }
+    .relationship.diff-${change} text, .node.diff-${change} .change-mark { fill: ${ink} }
+  `).join('')}
 `;
 
 const definitions = graphic('defs');
-for (const [id, fill] of [['arrow', graphColors.edge], ['active-arrow', graphColors.accent]]) {
+const diffArrows = Object.entries(changeColors).map(([change, { ink }]) => [`${change}-arrow`, ink]);
+for (const [id, fill] of [['arrow', graphColors.edge], ['active-arrow', graphColors.accent], ...diffArrows]) {
   const marker = graphic('marker', { id, viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, orient: 'auto', markerUnits: 'userSpaceOnUse' });
   marker.append(graphic('path', { d: 'M 0 0 L 8 4 L 0 8 Z', fill }));
   definitions.append(marker);
 }
 const styles = graphic('style', {}, graphStyle);
 
+function changeDetail({ change, changes }) {
+  if (!change) return '';
+  const labels = { inScope: 'Inside boundary', implied: 'Implied relationship', external: 'External', kind: 'Type' };
+  const display = value => typeof value === 'boolean' ? (value ? 'yes' : 'no') : value || '∅';
+  const fields = changes?.map(({ field, previous, current }) =>
+    `${labels[field] ?? field[0].toUpperCase() + field.slice(1)}: ${display(previous)} → ${display(current)}`);
+  return [change[0].toUpperCase() + change.slice(1), ...(fields ?? [])].join('\n');
+}
+
 function nodeGraphic(node, { x, y, width, height, lines }) {
   const kind = displayKind(node);
   const [fill, border, ink] = palette[kind];
   const drill = drillViews.get(node.id);
-  const detail = [node.technology, node.description, drill && `Press Enter to open ${drill.title}.`].filter(Boolean).join(' · ');
+  const change = changeDetail(node);
+  const detail = [change, node.technology, node.description, drill && `Press Enter to open ${drill.title}.`].filter(Boolean).join(' · ');
   const group = graphic('g', { class: 'node', transform: `translate(${x} ${y})`, tabindex: 0, role: 'button',
     'aria-label': `${node.name}, ${node.type}`,
     'aria-description': detail,
     'aria-pressed': 'false' });
   group.dataset.id = node.id;
+  if (node.change) group.classList.add(`diff-${node.change}`);
   const glyph = glyphs[kind];
   const meta = node.technology || node.tags[0];
   const labelTop = (height - lines.length * 16 - (meta ? 14 : 0)) / 2 + 12;
   group.append(
-    graphic('title', {}, [node.name, node.type, meta, node.description].filter(Boolean).join(' · ')),
+    graphic('title', {}, [[node.name, node.type, meta, node.description].filter(Boolean).join(' · '), change].filter(Boolean).join('\n')),
     graphic('rect', { class: 'card', width, height, rx: 5, fill, stroke: border }),
     graphic('path', { d: glyph, transform: `translate(7 ${height / 2 - 14}) scale(.77)`, fill: 'none', stroke: ink, 'stroke-width': 1.5, 'stroke-linejoin': 'round', 'aria-hidden': 'true' }),
     graphicText(lines, { x: 28, y: labelTop, fill: graphColors.ink, 'font-size': 14, 'font-weight': 600 }, 16),
@@ -172,11 +216,13 @@ function nodeGraphic(node, { x, y, width, height, lines }) {
   if (meta) group.append(graphic('text', { x: 28, y: labelTop + lines.length * 16, fill: graphColors.muted, 'font-size': 12 }, fitText(meta, width - 36, 12)));
   if (drill) group.append(graphic('path', { class: 'drill-mark', d: 'M0 0h8v6H0z M2.5 8.5h8v-6',
     transform: `translate(${width - 19} 8)`, 'aria-hidden': 'true' }));
+  if (node.change) group.append(graphic('text', { class: 'change-mark', x: width - 8, y: drill ? 29 : 16 }, changeMarks[node.change]));
   return group;
 }
 
 function relationshipGraphic(route, edge) {
   const group = graphic('g', { class: 'relationship', 'aria-hidden': 'true' });
+  if (edge.change) group.classList.add(`diff-${edge.change}`);
   for (const section of route.sections ?? []) {
     const points = [section.startPoint, ...(section.bendPoints ?? []), section.endPoint];
     group.append(graphic('path', { d: points.map(({ x, y }, index) => `${index ? 'L' : 'M'}${x},${y}`).join(' ') }));
@@ -187,7 +233,7 @@ function relationshipGraphic(route, edge) {
       graphicText(text.split('\n'), { x: x + width / 2, y: y + 11.7, 'font-size': 10.5, 'text-anchor': 'middle' }, 13),
     );
   }
-  group.append(graphic('title', {}, [edge.description, edge.technology].filter(Boolean).join(' · ')));
+  group.append(graphic('title', {}, [[edge.description, edge.technology].filter(Boolean).join(' · '), changeDetail(edge)].filter(Boolean).join('\n')));
   return group;
 }
 
@@ -382,11 +428,12 @@ function selectNode(id) {
 }
 
 function parentView(item) {
-  const landscape = () => model.views.find(other => other.kind === 'systemLandscape');
-  const context = system => model.views.find(other => other.kind === 'systemContext' && other.scope === system);
+  const { views, nodes } = modelForView(item);
+  const landscape = () => views.find(other => other.kind === 'systemLandscape');
+  const context = system => views.find(other => other.kind === 'systemContext' && other.scope === system);
   if (item.kind === 'component') {
-    const system = model.nodes.get(item.scope).parent;
-    return model.views.find(other => other.kind === 'container' && other.scope === system) ?? context(system) ?? landscape();
+    const system = nodes.get(item.scope).parent;
+    return views.find(other => other.kind === 'container' && other.scope === system) ?? context(system) ?? landscape();
   }
   if (item.kind === 'container') return context(item.scope) ?? landscape();
   if (item.kind === 'systemContext') return landscape();
@@ -407,12 +454,13 @@ function renderBreadcrumbs() {
   for (let item = view; item; item = parentView(item)) trail.unshift(item);
   const crumbs = $('breadcrumbs');
   crumbs.replaceChildren();
-  if (model.views.length > 1) {
+  const views = availableViews();
+  if (views.length > 1) {
     const root = html('li');
     const browse = html('button', '', 'Views');
     browse.type = 'button';
     browse.setAttribute('aria-haspopup', 'dialog');
-    browse.addEventListener('click', () => openViewIndex(model.views, 'Views'));
+    browse.addEventListener('click', () => openViewIndex(views, 'Views'));
     root.append(browse);
     crumbs.append(root);
   }
@@ -432,7 +480,7 @@ function renderBreadcrumbs() {
   for (let index = 0; index < trail.length; index++) {
     const item = trail[index];
     const parent = trail[index - 1];
-    const scope = model.nodes.get(item.scope)?.name;
+    const scope = modelForView(item).nodes.get(item.scope)?.name;
     const label = crumbLabel(item, parent, scope);
     const current = item === view;
     const row = html('li', current ? 'crumb-current' : 'crumb-ancestor');
@@ -460,8 +508,10 @@ function openViewIndex(items, title) {
   $('view-index').replaceChildren(...items.map(item => {
     const row = html('li');
     const choice = html('button', '', item.title);
-    const scope = model.nodes.get(item.scope);
-    if (scope) choice.append(html('small', '', scope.name));
+    const scope = modelForView(item).nodes.get(item.scope);
+    const change = baseline && (!model.views.includes(item) ? 'Removed' : !baseline.views.some(old => old.key === item.key) ? 'Added' : '');
+    const detail = [scope?.name, change].filter(Boolean).join(' · ');
+    if (detail) choice.append(html('small', '', detail));
     if (item === view) choice.setAttribute('aria-current', 'page');
     choice.addEventListener('click', () => {
       viewDialog.close();
@@ -474,6 +524,15 @@ function openViewIndex(items, title) {
   (viewDialog.querySelector('[aria-current]') ?? $('view-index').querySelector('button'))?.focus();
 }
 
+function comparisonGraph() {
+  const result = compareViews(baseline, model, view.key, changesOnly.checked);
+  const counts = Object.entries(result.counts);
+  const legend = counts.some(([, count]) => count) ? counts.map(([change, count]) =>
+    html('span', `diff-${change}`, `${changeMarks[change]} ${count} ${change}`)) : ['No diagram changes'];
+  $('diff-counts').replaceChildren(...legend);
+  return result;
+}
+
 async function render() {
   const token = ++revision;
   const status = $('canvas-status');
@@ -483,7 +542,7 @@ async function render() {
   flowSelect.value = direction;
   flowSelect.title = `Flow direction · ${flowSelect.selectedOptions[0].textContent}`;
   $('direction-icon').style.transform = `rotate(${directions[direction]}deg)`;
-  graph = createGraph(model, view);
+  graph = baseline ? comparisonGraph() : createGraph(model, view);
   const empty = graph.nodes.length === 0;
   flowSelect.disabled = empty;
   adjacency = new Map(graph.nodes.map(node => [node.id, []]));
@@ -493,12 +552,12 @@ async function render() {
   }
   if (!adjacency.has(selected)) selected = null;
   drillViews = new Map();
-  for (const item of model.views) {
+  for (const item of availableViews()) {
     if (item !== view && (item.kind === 'container' || item.kind === 'component') && !drillViews.has(item.scope)) {
       drillViews.set(item.scope, item);
     }
   }
-  svg.setAttribute('aria-label', `${view.title}, ${graph.nodes.length} nodes, ${graph.edges.length} relationships`);
+  svg.setAttribute('aria-label', `${view.title}${baseline ? ' comparison' : ''}, ${graph.nodes.length} nodes, ${graph.edges.length} relationships`);
   layout = null;
   overview = null;
   stage = null;
@@ -510,11 +569,11 @@ async function render() {
   $('export').disabled = true;
   updateCameraControls();
   status.hidden = false;
-  $('edit-empty-source').hidden = !empty;
-  message.textContent = empty ? 'No nodes in this view.' : 'Laying out…';
+  $('edit-empty-source').hidden = !empty || Boolean(baseline);
+  message.textContent = empty ? (baseline && changesOnly.checked ? 'No changes in this view.' : 'No nodes in this view.') : 'Laying out…';
   if (empty) return;
   try {
-    const key = JSON.stringify([view.key, direction]);
+    const key = JSON.stringify([view.key, direction, Boolean(baseline && changesOnly.checked)]);
     if (!layouts.has(key)) {
       if (layouts.size >= 12) layouts.delete(layouts.keys().next().value);
       const cache = layouts;
@@ -534,6 +593,7 @@ async function render() {
 }
 
 function changeView(next, { push = true, flow = defaultDirection(next) } = {}) {
+  next = availableViews().find(item => item.key === next.key) ?? next;
   if (push && next === view) return;
   view = next;
   direction = flow;
@@ -651,29 +711,22 @@ $('export').addEventListener('click', () => {
   }
   exportSvg.lastElementChild.removeAttribute('transform');
   exportSvg.lastElementChild.before(graphic('rect', { width: '100%', height: '100%', fill: graphColors.canvas }));
-  exportSvg.prepend(graphic('title', {}, `${model.name} — ${view.title}`));
-  download(`${view.key.replace(/[^a-z0-9_-]/gi, '-')}.svg`, new XMLSerializer().serializeToString(exportSvg), 'image/svg+xml');
+  exportSvg.prepend(graphic('title', {}, `${model.name} — ${view.title}${baseline ? ' comparison' : ''}`));
+  download(`${view.key.replace(/[^a-z0-9_-]/gi, '-')}${baseline ? '-diff' : ''}.svg`, new XMLSerializer().serializeToString(exportSvg), 'image/svg+xml');
 });
 
 function updateDraftStatus() {
   $('source-draft').hidden = source.value === dsl;
 }
 
-let sourceLoadRevision = 0;
-
 function onDraftChange() {
-  sourceLoadRevision++;
   $('source-error').textContent = '';
   updateDraftStatus();
 }
 
 source.value = typeof saved?.draft === 'string' ? saved.draft : dsl;
 source.addEventListener('input', onDraftChange);
-sourceDialog.addEventListener('close', () => {
-  if (!sourceDialog.open) sourceLoadRevision++;
-  clearFileDrag();
-  save();
-});
+sourceDialog.addEventListener('close', save);
 window.addEventListener('pagehide', () => { if (sourceDialog.open) save(); });
 function openSource() {
   updateDraftStatus();
@@ -690,75 +743,113 @@ $('source-form').addEventListener('submit', event => {
     $('source-error').textContent = error.message;
     return;
   }
-  const next = model.views.find(item => item.key === view.key) || model.views[0];
+  const next = availableViews().find(item => item.key === view.key) ?? model.views[0];
   dsl = source.value;
   layouts = new Map();
   onDraftChange();
   sourceDialog.close();
   changeView(next, { push: false });
 });
-async function loadSourceFile(files) {
-  const revision = ++sourceLoadRevision;
-  const error = $('source-error');
-  const [file] = files;
-  if (files.length !== 1 || !file || (!/\.(dsl|txt)$/i.test(file.name) && file.type !== 'text/plain')) {
-    error.textContent = 'Choose one .dsl or text file.';
+$('open-diff').addEventListener('click', () => {
+  diffDialog.showModal();
+  baselineInput.focus();
+});
+$('diff-form').addEventListener('submit', event => {
+  event.preventDefault();
+  try {
+    baseline = parseDsl(baselineInput.value);
+  } catch (error) {
+    $('diff-error').textContent = error.message;
     return;
   }
-  error.textContent = '';
-  try {
-    const contents = await file.text();
-    if (revision !== sourceLoadRevision || !sourceDialog.open) return;
-    source.value = contents;
-    onDraftChange();
-    source.focus();
-  } catch {
-    if (revision === sourceLoadRevision && sourceDialog.open) error.textContent = 'Could not read this file.';
-  }
-}
-
-const filePicker = $('file');
-$('load-file').addEventListener('click', () => filePicker.click());
-filePicker.addEventListener('change', () => {
-  if (filePicker.files.length) loadSourceFile(filePicker.files);
-  filePicker.value = '';
+  $('diff-error').textContent = '';
+  diffDialog.close();
+  $('diff-bar').hidden = false;
+  layouts = new Map();
+  const next = availableViews().find(item => item.key === view.key) ?? model.views[0];
+  changeView(next, { push: false, flow: next === view ? direction : defaultDirection(next) });
 });
+$('exit-diff').addEventListener('click', () => {
+  baseline = undefined;
+  $('diff-bar').hidden = true;
+  layouts = new Map();
+  const next = model.views.find(item => item.key === view.key) ?? model.views[0];
+  changeView(next, { push: false, flow: next === view ? direction : defaultDirection(next) });
+});
+changesOnly.addEventListener('change', render);
 
 function isFileDrag(event) {
   return event.dataTransfer?.types.includes('Files');
 }
 
-function clearFileDrag() {
-  sourceDialog.classList.remove('file-drag');
-}
+function bindDslImport(dialog, input, picker, open, error) {
+  let loadRevision = 0;
+  const clearFileDrag = () => dialog.classList.remove('file-drag');
+  input.addEventListener('input', () => {
+    loadRevision++;
+    error.textContent = '';
+  });
+  dialog.addEventListener('close', () => {
+    if (!dialog.open) loadRevision++;
+    clearFileDrag();
+  });
 
-for (const name of ['dragenter', 'dragover']) {
-  sourceDialog.addEventListener(name, event => {
+  async function load(files) {
+    const revision = ++loadRevision;
+    const [file] = files;
+    if (files.length !== 1 || !file || (!/\.(dsl|txt)$/i.test(file.name) && file.type !== 'text/plain')) {
+      error.textContent = 'Choose one .dsl or text file.';
+      return;
+    }
+    error.textContent = '';
+    try {
+      const contents = await file.text();
+      if (revision !== loadRevision || !dialog.open) return;
+      input.value = contents;
+      input.dispatchEvent(new Event('input'));
+      input.focus();
+    } catch {
+      if (revision === loadRevision && dialog.open) error.textContent = 'Could not read this file.';
+    }
+  }
+
+  open.addEventListener('click', () => picker.click());
+  picker.addEventListener('change', () => {
+    if (picker.files.length) load(picker.files);
+    picker.value = '';
+  });
+  for (const name of ['dragenter', 'dragover']) {
+    dialog.addEventListener(name, event => {
+      if (!isFileDrag(event)) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+      dialog.classList.add('file-drag');
+    });
+  }
+  dialog.addEventListener('dragleave', event => {
+    if (!(event.relatedTarget instanceof Node) || !dialog.contains(event.relatedTarget)) clearFileDrag();
+  });
+  dialog.addEventListener('drop', event => {
     if (!isFileDrag(event)) return;
     event.preventDefault();
-    event.dataTransfer.dropEffect = 'copy';
-    sourceDialog.classList.add('file-drag');
+    clearFileDrag();
+    load(event.dataTransfer.files);
   });
+  document.addEventListener('dragend', clearFileDrag);
 }
-sourceDialog.addEventListener('dragleave', event => {
-  if (!(event.relatedTarget instanceof Node) || !sourceDialog.contains(event.relatedTarget)) clearFileDrag();
-});
-sourceDialog.addEventListener('drop', event => {
-  if (!isFileDrag(event)) return;
-  event.preventDefault();
-  loadSourceFile(event.dataTransfer.files);
-});
+bindDslImport(sourceDialog, source, $('file'), $('load-file'), $('source-error'));
+bindDslImport(diffDialog, baselineInput, $('baseline-file'), $('load-baseline'), $('diff-error'));
 document.addEventListener('dragover', event => {
   if (!event.defaultPrevented && isFileDrag(event)) {
     event.preventDefault();
     event.dataTransfer.dropEffect = 'none';
   }
 });
-document.addEventListener('dragend', clearFileDrag);
 document.addEventListener('drop', event => {
   if (!isFileDrag(event)) return;
   event.preventDefault();
-  clearFileDrag();
+  sourceDialog.classList.remove('file-drag');
+  diffDialog.classList.remove('file-drag');
 });
 $('download-source').addEventListener('click', () => download('workspace.dsl', source.value, 'text/plain'));
 for (const button of document.querySelectorAll('[data-close]')) {
@@ -808,11 +899,11 @@ searchDialog.addEventListener('keydown', event => {
   event.preventDefault();
 });
 document.addEventListener('keydown', event => {
-  if (sourceDialog.open && (event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+  if ((sourceDialog.open || diffDialog.open) && (event.metaKey || event.ctrlKey) && event.key === 'Enter') {
     event.preventDefault();
-    $('source-form').requestSubmit();
+    $(sourceDialog.open ? 'source-form' : 'diff-form').requestSubmit();
   }
-  if (sourceDialog.open || searchDialog.open || viewDialog.open || event.target.matches('input, select, textarea')) return;
+  if (sourceDialog.open || diffDialog.open || searchDialog.open || viewDialog.open || event.target.matches('input, select, textarea')) return;
   if (event.key === '/' || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k')) openSearch();
   else if (event.key === '+' || event.key === '=') zoomAt(1.2);
   else if (event.key === '-') zoomAt(1 / 1.2);

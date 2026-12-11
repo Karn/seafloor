@@ -1,5 +1,6 @@
 import { hasTag } from './model.mjs';
 import { textWidth, wrapText } from './labels.mjs';
+import { changeMarks } from './diff.mjs';
 
 const workerUrl = new URL('./vendor/elk-worker.min.js', import.meta.url);
 let worker;
@@ -88,7 +89,8 @@ export async function layoutGraph(graph, direction) {
       },
       children,
       edges: graph.edges.map(edge => {
-        const text = edge.description || edge.technology;
+        const label = edge.description || edge.technology;
+        const text = edge.change ? [changeMarks[edge.change], label].filter(Boolean).join(' ') : label;
         const lines = text ? wrapText(text, { width: 144, size: 10.5, maxLines: 4 }) : [];
         return {
           id: edge.id,

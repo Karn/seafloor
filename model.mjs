@@ -96,7 +96,7 @@ export function parseDsl(source) {
           .filter(child => ['tag', 'tags'].includes(child.tokens[0]))
           .flatMap(child => child.tokens.slice(1))]
           .flatMap(tag => tag.split(',').map(value => value.trim())).filter(Boolean);
-        nodes.set(id, { id, parent, kind, type: types[kind], name, description, technology, tags });
+        nodes.set(id, { id, parent, kind, type: types[kind], name, description, technology, tags, anonymous: !assigned });
         visit(entry.children, id);
       } else if (kind === 'group' || kind === 'enterprise') {
         visit(entry.children, parent);
