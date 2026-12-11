@@ -9,6 +9,10 @@ Run `python3 -m http.server 8000` from this directory and open `http://localhost
 - **Export** downloads an SVG of the full current view. **Save DSL** in the source editor downloads the workspace.
 - Tag dependencies `External` or `Database` to put them at the downstream end of the diagram. Container and component views outline the scope, with owned databases inside and external dependencies beyond it.
 
+## Chrome WebMCP
+
+Seafloor exposes browser-native tools to inspect the diagram, open views, focus nodes, apply workspace DSL, and control comparisons. Open the app over HTTPS or on localhost in a Chrome version that supports WebMCP. Enable `chrome://flags/#enable-webmcp-testing` if your version requires it, then reload the app. Use the WebMCP tab in Chrome DevTools under Application to inspect and test the tools. [Chrome WebMCP documentation](https://developer.chrome.com/docs/devtools/application/webmcp)
+
 The parser covers people, software systems, containers, components, custom elements, relationships, and the system landscape, system context, container, component, and custom views. It supports explicit identifiers, hierarchical identifiers, wildcard and identifier-based view selection, and autolayout direction. It uses the playground palette for all diagrams. Structurizr styles, themes, deployment views, dynamic views, expression-based filters, includes, and scripts are outside this subset.
 
 [ELK Layered](https://eclipse.dev/elk/reference/algorithms/org-eclipse-elk-layered.html) runs in a Web Worker and uses layer-sweep crossing minimization with orthogonal routing. The locally hosted worker is from [elkjs 0.11.1](https://github.com/kieler/elkjs/tree/v0.11.1) under the [Eclipse Public License 2.0](vendor/elk-LICENSE.md).

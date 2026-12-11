@@ -3,6 +3,7 @@ import { createGraph, hasTag, parseDsl } from './model.mjs';
 import { layoutGraph } from './layout.mjs';
 import { fitText, graphFont, textWidth } from './labels.mjs';
 import { changeMarks, compareViews } from './diff.mjs';
+import { registerDiagramTools } from './webmcp.mjs';
 
 const $ = id => document.getElementById(id);
 const viewport = $('viewport');
@@ -601,7 +602,7 @@ function changeView(next, { push = true, flow = defaultDirection(next) } = {}) {
   save();
   renderBreadcrumbs();
   $('breadcrumbs').querySelector('[aria-current]').focus();
-  render();
+  return render();
 }
 
 window.addEventListener('popstate', event => {
@@ -735,47 +736,54 @@ function openSource() {
 }
 $('open-source').addEventListener('click', openSource);
 $('edit-empty-source').addEventListener('click', openSource);
-$('source-form').addEventListener('submit', event => {
-  event.preventDefault();
-  try {
-    model = parseDsl(source.value);
-  } catch (error) {
-    $('source-error').textContent = error.message;
-    return;
-  }
+function applySource(value) {
+  model = parseDsl(value);
   const next = availableViews().find(item => item.key === view.key) ?? model.views[0];
-  dsl = source.value;
+  dsl = value;
+  source.value = value;
   layouts = new Map();
   onDraftChange();
   sourceDialog.close();
-  changeView(next, { push: false });
+  return changeView(next, { push: false });
+}
+$('source-form').addEventListener('submit', event => {
+  event.preventDefault();
+  try {
+    applySource(source.value);
+  } catch (error) {
+    $('source-error').textContent = error.message;
+  }
 });
 $('open-diff').addEventListener('click', () => {
   diffDialog.showModal();
   baselineInput.focus();
 });
-$('diff-form').addEventListener('submit', event => {
-  event.preventDefault();
-  try {
-    baseline = parseDsl(baselineInput.value);
-  } catch (error) {
-    $('diff-error').textContent = error.message;
-    return;
-  }
+function showComparison(value) {
+  baseline = parseDsl(value);
+  baselineInput.value = value;
   $('diff-error').textContent = '';
   diffDialog.close();
   $('diff-bar').hidden = false;
   layouts = new Map();
   const next = availableViews().find(item => item.key === view.key) ?? model.views[0];
-  changeView(next, { push: false, flow: next === view ? direction : defaultDirection(next) });
+  return changeView(next, { push: false, flow: next === view ? direction : defaultDirection(next) });
+}
+$('diff-form').addEventListener('submit', event => {
+  event.preventDefault();
+  try {
+    showComparison(baselineInput.value);
+  } catch (error) {
+    $('diff-error').textContent = error.message;
+  }
 });
-$('exit-diff').addEventListener('click', () => {
+function exitComparison() {
   baseline = undefined;
   $('diff-bar').hidden = true;
   layouts = new Map();
   const next = model.views.find(item => item.key === view.key) ?? model.views[0];
-  changeView(next, { push: false, flow: next === view ? direction : defaultDirection(next) });
-});
+  return changeView(next, { push: false, flow: next === view ? direction : defaultDirection(next) });
+}
+$('exit-diff').addEventListener('click', exitComparison);
 changesOnly.addEventListener('change', render);
 
 function isFileDrag(event) {
@@ -916,3 +924,50 @@ document.addEventListener('keydown', event => {
 recordView();
 renderBreadcrumbs();
 render();
+
+registerDiagramTools({
+  inspect: () => ({
+    workspace: model.name,
+    view: view.key,
+    views: availableViews().map(({ key, title, kind }) => ({ key, title, kind })),
+    direction,
+    selected,
+    comparison: baseline ? { changesOnly: changesOnly.checked, counts: graph.counts } : null,
+    nodes: graph.nodes.map(({ id, name, type, description, technology, change, changes }) =>
+      ({ id, name, type, description, technology, change, changes })),
+    relationships: graph.edges.map(({ id, from, to, description, technology, change, changes }) =>
+      ({ id, from, to, description, technology, change, changes })),
+  }),
+  openView: async key => {
+    const next = availableViews().find(item => item.key === key);
+    if (!next) throw new Error('Unknown view key. Inspect the diagram for available views.');
+    await changeView(next);
+    return { view: view.key };
+  },
+  focusNode: id => {
+    if (!adjacency.has(id)) throw new Error('Node is outside the current diagram. Inspect the diagram for visible node IDs.');
+    if (!nodeElements.has(id)) throw new Error('Diagram layout is unavailable. Wait for the canvas to finish loading.');
+    selectNode(id);
+    centerOn(id);
+    return { selected: id };
+  },
+  applySource: async value => {
+    if (source.value !== dsl && source.value !== value) throw new Error('Apply or clear the unapplied Source draft before replacing the workspace.');
+    await applySource(value);
+    return { workspace: model.name, view: view.key };
+  },
+  compare: async value => {
+    await showComparison(value);
+    return { view: view.key, counts: graph.counts };
+  },
+  filterChanges: async enabled => {
+    if (!baseline) throw new Error('Load a comparison before filtering changes.');
+    changesOnly.checked = enabled;
+    await render();
+    return { changesOnly: changesOnly.checked };
+  },
+  exitComparison: async () => {
+    if (baseline) await exitComparison();
+    return { comparison: null, view: view.key };
+  },
+});
